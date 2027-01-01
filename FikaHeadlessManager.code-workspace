@@ -1,0 +1,155 @@
+{
+  "folders": [
+    {
+      "name": "FikaHeadlessManager",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "rust-analyzer.check.command": "clippy",
+    "rust-analyzer.check.allTargets": true,
+    "rust-analyzer.cargo.buildScripts.enable": true,
+    "editor.formatOnSave": true,
+    "files.eol": "\n",
+    "[rust]": {
+      "editor.defaultFormatter": "rust-lang.rust-analyzer"
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "rust-lang.rust-analyzer",
+      "tamasfe.even-better-toml",
+      "vadimcn.vscode-lldb"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Cargo: Check",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["check", "--all-targets"],
+        "group": "build",
+        "problemMatcher": ["$rustc"]
+      },
+      {
+        "label": "Cargo: Build (Debug)",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["build"],
+        "group": "build",
+        "problemMatcher": ["$rustc"]
+      },
+      {
+        "label": "Cargo: Build (Release)",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["build", "--release"],
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        },
+        "problemMatcher": ["$rustc"]
+      },
+      {
+        "label": "Cargo: Test",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["test"],
+        "group": {
+          "kind": "test",
+          "isDefault": true
+        },
+        "problemMatcher": ["$rustc"]
+      },
+      {
+        "label": "Cargo: Clippy",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["clippy", "--all-targets", "--", "-D", "warnings"],
+        "group": "build",
+        "problemMatcher": ["$rustc"]
+      },
+      {
+        "label": "Cargo: Format",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["fmt", "--all"],
+        "problemMatcher": []
+      },
+      {
+        "label": "Cargo: Format Check",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["fmt", "--all", "--", "--check"],
+        "problemMatcher": []
+      },
+      {
+        "label": "Cargo: Run (--prepare)",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["run", "--", "--prepare"],
+        "problemMatcher": ["$rustc"]
+      },
+      {
+        "label": "Cargo: Run (--help)",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["run", "--", "--help"],
+        "problemMatcher": ["$rustc"]
+      },
+      {
+        "label": "Cargo: Clean",
+        "type": "shell",
+        "command": "cargo",
+        "args": ["clean"],
+        "problemMatcher": []
+      },
+      {
+        "label": "CI: Full Check (fmt + clippy + test)",
+        "dependsOrder": "sequence",
+        "dependsOn": [
+          "Cargo: Format Check",
+          "Cargo: Clippy",
+          "Cargo: Test"
+        ],
+        "group": "test",
+        "problemMatcher": []
+      }
+    ]
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "type": "lldb",
+        "request": "launch",
+        "name": "Debug FikaHeadlessManager",
+        "cargo": {
+          "args": ["build", "--bin=FikaHeadlessManager"],
+          "filter": {
+            "name": "FikaHeadlessManager",
+            "kind": "bin"
+          }
+        },
+        "args": [],
+        "cwd": "${workspaceFolder}"
+      },
+      {
+        "type": "lldb",
+        "request": "launch",
+        "name": "Debug FikaHeadlessManager (--prepare)",
+        "cargo": {
+          "args": ["build", "--bin=FikaHeadlessManager"],
+          "filter": {
+            "name": "FikaHeadlessManager",
+            "kind": "bin"
+          }
+        },
+        "args": ["--prepare"],
+        "cwd": "${workspaceFolder}"
+      }
+    ]
+  }
+}
