@@ -1,61 +1,79 @@
 name: Build And Publish
 
 on:
+  push:
+    branches: [master, main, rust-rewrite]
+  pull_request:
   workflow_dispatch:
     inputs:
       release_version:
-        description: 'Release version (e.g., 1.0.0)'
+        description: 'Release version (e.g., 2.0.0)'
         required: true
       build_type:
         type: choice
         description: 'The build configuration (e.g., Release)'
         required: true
-        options: 
-        - Release
-        - Debug
+        default: Release
+        options:
+          - Release
+          - Debug
 
 jobs:
-  build-windows:
-    runs-on: ubuntu-latest
-
+  check-and-test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          dotnet-version: '9.0.x'
-          cache: true
-          cache-dependency-path: 'packages.lock.json'
+          components: clippy
 
-      - name: Restore dependencies
-        run: dotnet restore FikaHeadlessManager.csproj
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
 
-      - name: Publish Windows build (framework-dependent single file)
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+  build-windows:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [check-and-test]
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Windows binary
+        shell: pwsh
         run: |
-          dotnet publish FikaHeadlessManager.csproj \
-            --configuration ${{ inputs.build_type }} \
-            --no-restore \
-            --runtime win-x64 \
-            --output output/windows/ \
-            -p:PublishSingleFile=true \
-            -p:SelfContained=false \
-            -p:DebugType=None \
-            -p:DebugSymbols=false \
-            -p:PublishTrimmed=false \
-            -p:Version=${{ inputs.release_version }} \
-            -p:AssemblyVersion=${{ inputs.release_version }} \
-            -p:FileVersion=${{ inputs.release_version }} \
-            -p:InformationalVersion=${{ inputs.release_version }}
-
-      - name: Copy license
-        run: cp LICENSE.md output/windows/FikaHeadlessManager-LICENSE.md
+          if ("${{ inputs.build_type }}" -eq "Release") {
+            cargo build --release --locked
+            $bin = "target/release/FikaHeadlessManager.exe"
+          } else {
+            cargo build --locked
+            $bin = "target/debug/FikaHeadlessManager.exe"
+          }
+          New-Item -ItemType Directory -Force -Path output/windows | Out-Null
+          Copy-Item $bin output/windows/FikaHeadlessManager.exe
+          Copy-Item LICENSE.md output/windows/FikaHeadlessManager-LICENSE.md
 
       - name: Zip Windows build
+        shell: pwsh
         run: |
-          cd output/windows
-          zip -r "../../Fika Headless Manager ${{ inputs.release_version }}.zip" .
+          Compress-Archive -Path output/windows/* -DestinationPath "Fika Headless Manager ${{ inputs.release_version }}.zip" -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
@@ -64,59 +82,49 @@ jobs:
           path: Fika Headless Manager ${{ inputs.release_version }}.zip
 
   build-linux:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [check-and-test]
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        runtime: [linux-x64]
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '9.0.x'
-          cache: true
-          cache-dependency-path: 'packages.lock.json'
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Restore dependencies
-        run: dotnet restore FikaHeadlessManager.csproj --runtime ${{ matrix.runtime }}
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
 
-      - name: Publish Linux build (framework-dependent single file)
+      - name: Build Linux binary
         run: |
-          dotnet publish FikaHeadlessManager.csproj \
-            --configuration ${{ inputs.build_type }} \
-            --no-restore \
-            --runtime ${{ matrix.runtime }} \
-            --output output/${{ matrix.runtime }}/ \
-            -p:PublishSingleFile=true \
-            -p:SelfContained=false \
-            -p:DebugType=None \
-            -p:DebugSymbols=false \
-            -p:PublishTrimmed=false \
-            -p:Version=${{ inputs.release_version }} \
-            -p:AssemblyVersion=${{ inputs.release_version }} \
-            -p:FileVersion=${{ inputs.release_version }} \
-            -p:InformationalVersion=${{ inputs.release_version }}
-
-      - name: Copy license
-        run: cp LICENSE.md output/${{ matrix.runtime }}/FikaHeadlessManager-LICENSE.md
+          if [ "${{ inputs.build_type }}" = "Release" ]; then
+            cargo build --release --locked
+            BIN="target/release/FikaHeadlessManager"
+          else
+            cargo build --locked
+            BIN="target/debug/FikaHeadlessManager"
+          fi
+          mkdir -p output/linux-x64
+          cp "$BIN" output/linux-x64/FikaHeadlessManager
+          chmod +x output/linux-x64/FikaHeadlessManager
+          cp LICENSE.md output/linux-x64/FikaHeadlessManager-LICENSE.md
 
       - name: Tar Linux build
         run: |
-          cd output/${{ matrix.runtime }}
-          tar -czf "../../Fika Headless Manager ${{ inputs.release_version }}-${{ matrix.runtime }}.tar.gz" *
+          tar -czf "Fika Headless Manager ${{ inputs.release_version }}-linux-x64.tar.gz" -C output/linux-x64 .
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Fika Headless Manager ${{ inputs.release_version }}-${{ matrix.runtime }}
-          path: Fika Headless Manager ${{ inputs.release_version }}-${{ matrix.runtime }}.tar.gz
+          name: Fika Headless Manager ${{ inputs.release_version }}-linux-x64
+          path: Fika Headless Manager ${{ inputs.release_version }}-linux-x64.tar.gz
 
   release:
+    if: github.event_name == 'workflow_dispatch'
     needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -126,7 +134,7 @@ jobs:
       - name: Create GitHub Release Draft
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
+          tag_name: v${{ inputs.release_version }}
           name: Fika Headless Manager ${{ inputs.release_version }}
           draft: true
           files: |
